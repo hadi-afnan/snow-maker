@@ -1,4 +1,4 @@
-# Snow studio
+# Snow maker
 
 A 3D design site for children. They choose a snowflake or a snowman, pull its parts into shape, watch it print layer by layer, and download an STL file for a 3D printer.
 
