@@ -50,6 +50,9 @@ button.go:hover,header button.go:hover{background:#FF9455}
 #stage canvas:focus-visible{outline-offset:-6px}
 #tag,#hint{position:absolute;pointer-events:none;padding:8px 18px;border-radius:99px;background:var(--snow);font-weight:500;box-shadow:0 3px 0 #0002}
 #tag{left:16px;top:16px}
+#okTag{position:absolute;right:16px;top:16px;pointer-events:none;padding:6px 14px;border-radius:99px;background:#FAFDFFCC;font-size:15px;font-weight:500}#okTag.bad{background:var(--orange)}
+#saves{width:min(620px,94vw);max-height:88vh;overflow:auto;border:0;border-radius:24px;padding:22px;background:var(--snow);color:var(--navy)}#saves::backdrop{background:#0D2438B0}#saves h2{font-size:26px;font-weight:600}#saves .go{width:100%;min-height:56px;margin-top:14px}
+#saveList{list-style:none;margin:16px 0 0;padding:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:12px}#saveList li{display:grid;background:var(--ice);border-radius:16px;overflow:hidden}#saveList button{display:grid;justify-items:center;padding:10px 8px;width:100%}#saveList button:hover{background:#BFE0F2}#saveList img{width:110px;height:110px;border-radius:12px;margin-bottom:6px}#saveList b{font-weight:600;overflow-wrap:anywhere}#saveList small{font-size:14px;color:var(--soft)}
 #hint{left:50%;bottom:20px;transform:translateX(-50%);background:var(--sun);width:max-content;max-width:calc(100% - 32px);text-align:center}
 #cstage{position:relative;overflow:hidden;background:var(--navy)}
 #cstage canvas{position:absolute;inset:0;width:100%;height:100%}
@@ -130,14 +133,15 @@ header{flex-wrap:wrap;padding:8px}header .gap{display:none}header label{margin:0
 <button id="bHome">Home</button>
 <label><span>Your name</span><input id="who" type="text" maxlength="20" autocomplete="off" placeholder="Your name" aria-label="Your name"></label>
 <div class="gap"></div>
-<button id="bUndo">Undo</button><button id="bRedo">Redo</button><button id="bLuck">Surprise me</button><button id="bNew">Start over</button>
+<button id="bUndo">Undo</button><button id="bRedo">Redo</button><button id="bLuck">Surprise me</button><button id="bNew">Start over</button><button id="bSaves">My saves</button>
 <button class="go" id="bPrint">Print it</button>
 </header>
 <div id="work">
-<div id="stage"><canvas id="c2" tabindex="0" aria-label="Your snowflake. Pull its pieces to change them."></canvas><canvas id="c3" tabindex="0" aria-label="Your model in 3D. Drag to change or turn it."></canvas><div id="tag" aria-live="polite"></div><div id="hint"></div></div>
+<div id="stage"><canvas id="c2" tabindex="0" aria-label="Your snowflake. Pull its pieces to change them."></canvas><canvas id="c3" tabindex="0" aria-label="Your model in 3D. Drag to change or turn it."></canvas><div id="tag" aria-live="polite"></div><div id="okTag">Saved</div><div id="hint"></div></div>
 <aside id="panel" aria-label="Tools"></aside>
 </div>
 </main>
+<dialog id="saves" aria-label="My saves"><h2>My saves</h2><p id="saveSay" aria-live="polite"></p><button class="go" id="saveNow">Save a copy of this one</button><ul id="saveList"></ul><button class="wide" id="saveClose">Close</button></dialog>
 <script>
 __JS__
 </script>

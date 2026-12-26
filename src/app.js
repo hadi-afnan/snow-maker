@@ -1,15 +1,16 @@
 // ---------- App ----------
 const $ = id => document.getElementById(id), copy = o => JSON.parse(JSON.stringify(o)), calm = matchMedia('(prefers-reduced-motion: reduce)');
 const esc = s => String(s).replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';');
-const store = { get(k) { try { return JSON.parse(localStorage.getItem('snow-' + k)); } catch { return null; } }, set(k, v) { try { localStorage.setItem('snow-' + k, JSON.stringify(v)); } catch { } } };
+const store = { get(k) { try { return JSON.parse(localStorage.getItem('snow-' + k)); } catch { return null; } }, set(k, v) { try { localStorage.setItem('snow-' + k, JSON.stringify(v)); return true; } catch { return false; } } };
 const FIL = [['#F4FAFF', 'White'], ['#7CC4EE', 'Ice blue'], ['#3E6FD8', 'Blue'], ['#F0525F', 'Red'], ['#FFC93C', 'Gold'], ['#FF8A3D', 'Orange'], ['#59B98A', 'Green']];
 const PAINT = { hat: '#24476B', band: '#FFC93C', nose: '#FF7A2F', eyes: '#1B2B38', mouth: '#1B2B38', buttons: '#1B2B38', arms: '#8A5A36', mitten: '#E5484F', scarf: '#E5484F' };
 const PAINTS = [['#F8FCFF', 'White'], ['#1B2B38', 'Black'], ['#E5484F', 'Red'], ['#FF7A2F', 'Orange'], ['#FFC93C', 'Yellow'], ['#3FA873', 'Green'], ['#7CC4EE', 'Light blue'], ['#24476B', 'Dark blue'], ['#8A63C9', 'Purple'], ['#F58FB5', 'Pink'], ['#8A5A36', 'Brown']];
 const PARTS = { body: 'Snowballs', hat: 'Hat', band: 'Hat trim', nose: 'Nose', eyes: 'Eyes', mouth: 'Mouth', scarf: 'Scarf', buttons: 'Buttons', arms: 'Arms', mitten: 'Mittens' };
 const paintId = id => id.startsWith('ball') || id === 'socket' ? 'body' : id, paintOf = (m, id) => (m.paint || {})[paintId(id)] || PAINT[id] || '#F8FCFF', hex3 = c => [1, 3, 5].map(i => parseInt(c.slice(i, i + 2), 16));
+const whole = m => { for (const k of ['hat', 'nose', 'arms']) if (m[k].k === 'none') m[k] = copy(MAN0[k]); return m; }; // every snowman has all its pieces, so friends can swap them
 let brush = '#E5484F', stage = 'plate';
 const IDS = ['ball0', 'ball1', 'ball2', 'ball3', ...Object.keys(PAINT)];
-let mode = 'flake', view = 'home', tab = 'arm', sel = -1, D = { flake: store.get('flake') || copy(FLAKE0), man: { ...copy(MAN0), ...store.get('man') } }, hist = { flake: [], man: [] }, fut = { flake: [], man: [] }, last = { flake: '', man: '' };
+let mode = 'flake', view = 'home', tab = 'arm', sel = -1, D = { flake: store.get('flake') || copy(FLAKE0), man: whole({ ...copy(MAN0), ...store.get('man') }) }, hist = { flake: [], man: [] }, fut = { flake: [], man: [] }, last = { flake: '', man: '' };
 let out = null, controls = [], hot = null, busy = false; // out: current outline; hot: what the pointer holds
 const d = () => D[mode];
 const V = new View3D($('c3'));
@@ -38,8 +39,9 @@ function letters(text, r, h) {
 }
 
 // ---- save, undo ----
-function commit() { const s = JSON.stringify(d()); if (s === last[mode]) return; if (last[mode]) { hist[mode].push(last[mode]); if (hist[mode].length > 80) hist[mode].shift(); } fut[mode] = []; last[mode] = s; store.set(mode, d()); buttons(); }
-function step(a, b) { if (!a[mode].length) return; b[mode].push(last[mode]); last[mode] = a[mode].pop(); D[mode] = JSON.parse(last[mode]); store.set(mode, d()); if (sel >= (d().parts || []).length) { sel = -1; if (tab === 'piece') tab = 'arm'; } refresh(true); }
+function commit() { const s = JSON.stringify(d()); if (s === last[mode]) return; if (last[mode]) { hist[mode].push(last[mode]); if (hist[mode].length > 80) hist[mode].shift(); } fut[mode] = []; last[mode] = s; keep(); buttons(); }
+function keep() { const ok = store.set(mode, d()); $('okTag').textContent = ok ? 'Saved' : 'Not saved: download it before you close'; $('okTag').classList.toggle('bad', !ok); }
+function step(a, b) { if (!a[mode].length) return; b[mode].push(last[mode]); last[mode] = a[mode].pop(); D[mode] = JSON.parse(last[mode]); keep(); if (sel >= (d().parts || []).length) { sel = -1; if (tab === 'piece') tab = 'arm'; } refresh(true); }
 function buttons() { $('bUndo').disabled = view !== 'edit' || !hist[mode].length; $('bRedo').disabled = view !== 'edit' || !fut[mode].length; $('bLuck').disabled = $('bNew').disabled = view !== 'edit'; $('bPrint').textContent = view === 'print' ? 'Keep designing' : 'Print it'; }
 
 // ---- panel controls ----
@@ -102,15 +104,15 @@ function flakePanel() {
 }
 function drop() { if (sel < 0) return; d().parts.splice(sel, 1); sel = -1; tab = 'arm'; commit(); refresh(true); }
 function manPanel() {
-  const m = d(), n = m.r.length, nm = n === 2 ? ['Body', 'Head'] : n === 3 ? ['Bottom', 'Middle', 'Head'] : ['Bottom', 'Middle', 'Chest', 'Head'], cap = { none: 'None', top: 'Top hat', beanie: 'Beanie', party: 'Party hat', crown: 'Crown', carrot: 'Carrot', button: 'Button', dots: 'Pebbles', smile: 'Smile', twig: 'Twigs', mitten: 'Mittens', ball: 'Round', star: 'Stars', heart: 'Hearts', on: 'Scarf', snug: 'Tight', normal: 'Normal', loose: 'Loose' };
+  const m = d(), n = m.r.length, nm = n === 2 ? ['Body', 'Head'] : n === 3 ? ['Bottom', 'Middle', 'Head'] : ['Bottom', 'Middle', 'Chest', 'Head'], cap = { none: 'None', top: 'Top hat', beanie: 'Beanie', party: 'Party hat', crown: 'Crown', carrot: 'Carrot', button: 'Button', dots: 'Pebbles', smile: 'Smile', twig: 'Twigs', mitten: 'Mittens', ball: 'Round', star: 'Stars', heart: 'Hearts', on: 'Scarf' };
   const on = (o, a) => o.k === 'none' ? [] : a, P = (l, o, ks) => ({ ...pick(l, kinds(ks, cap), () => o.k, v => o.k = v), redo: true });
   const items = {
     body: [{ ...pick('How many snowballs', [['2', '2'], ['3', '3'], ['4', '4']], () => n, v => { const k = +v; while (m.r.length > k) m.r.splice(m.r.length - 2, 1); while (m.r.length < k) m.r.splice(1, 0, clamp((m.r[0] + m.r[1]) / 2, 8, 18)); }), redo: true }, ...m.r.map((_, i) => range(nm[i] + ' snowball', 7, 20, .5, 'mm', () => m.r[i] * m.scale, v => m.r[i] = v / m.scale)).map((c, i) => ({ ...c, min: +(7 * m.scale).toFixed(1), max: +(20 * m.scale).toFixed(1), stp: .1 }))],
-    face: [P('Nose', m.nose, ['carrot', 'button', 'none']), ...on(m.nose, [range('Nose length', 5, 16, .5, '', () => m.nose.len, v => m.nose.len = v)]), P('Mouth', m.mouth, ['smile', 'dots', 'none']), ...on(m.mouth, [range('Mouth width', 16, 48, 1, '', () => m.mouth.w, v => m.mouth.w = v)]), range('Eye size', 1.2, 2.6, .1, '', () => m.eyes.s, v => m.eyes.s = v), range('Eyes apart', 13, 38, 1, '', () => m.eyes.gap, v => m.eyes.gap = v)],
-    hat: [P('', m.hat, ['top', 'beanie', 'party', 'crown', 'none']), ...on(m.hat, [range('Hat height', 5, 26, .5, '', () => m.hat.h, v => m.hat.h = v), ...(m.hat.k === 'crown' ? [] : [range('Hat width', .7, 1.3, .05, '', () => m.hat.w, v => m.hat.w = v)])])],
-    arms: [P('', m.arms, ['twig', 'mitten', 'none']), ...on(m.arms, [range('Arm angle', 0, 75, 1, '°', () => m.arms.ang, v => m.arms.ang = v, 'They print lying flat, then push in.'), range('Arm length', 11, 26, .5, '', () => m.arms.len, v => m.arms.len = v)])],
+    face: [P('Nose', m.nose, ['carrot', 'button']), ...on(m.nose, [range('Nose length', 5, 16, .5, '', () => m.nose.len, v => m.nose.len = v)]), P('Mouth', m.mouth, ['smile', 'dots', 'none']), ...on(m.mouth, [range('Mouth width', 16, 48, 1, '', () => m.mouth.w, v => m.mouth.w = v)]), range('Eye size', 1.2, 2.6, .1, '', () => m.eyes.s, v => m.eyes.s = v), range('Eyes apart', 13, 38, 1, '', () => m.eyes.gap, v => m.eyes.gap = v)],
+    hat: [P('', m.hat, ['top', 'beanie', 'party', 'crown']), ...on(m.hat, [range('Hat height', 5, 26, .5, '', () => m.hat.h, v => m.hat.h = v), ...(m.hat.k === 'crown' ? [] : [range('Hat width', .7, 1.3, .05, '', () => m.hat.w, v => m.hat.w = v)])])],
+    arms: [P('', m.arms, ['twig', 'mitten']), ...on(m.arms, [range('Arm angle', 0, 60, 1, '°', () => m.arms.ang, v => m.arms.ang = v, 'They stop before they touch the head or hat.'), range('Arm length', 11, 26, .5, '', () => m.arms.len, v => m.arms.len = v)])],
     extra: [P('Buttons', m.buttons, ['ball', 'star', 'heart', 'none']), ...on(m.buttons, [range('How many buttons', 1, 4, 1, '', () => m.buttons.n, v => m.buttons.n = v), range('Button size', 1.3, 2.6, .1, '', () => m.buttons.s, v => m.buttons.s = v)]), P('Scarf', m.scarf, ['on', 'none']), ...on(m.scarf, [range('Scarf length', 20, 80, 1, '', () => m.scarf.tail, v => m.scarf.tail = v)])],
-    size: [{ ...range('Print size', .6, 1.1, .01, '', () => m.scale, v => m.scale = v, 'Bigger snowmen take longer to print.'), u: '%', g: () => m.scale * 100, s: v => m.scale = v / 100, min: 60, max: 110, stp: 1 }, swatch(), { ...pick('How tightly pieces push in', [['snug', 'Tight'], ['normal', 'Normal'], ['loose', 'Loose']], () => m.fit, v => m.fit = v) }, { t: 'raw', h: '<p class="note">For the teacher: if the arms are hard to push in, choose Loose.</p>' }],
+    size: [{ ...range('Print size', .6, 1.1, .01, '', () => m.scale, v => m.scale = v, 'Bigger snowmen take longer to print.'), u: '%', g: () => m.scale * 100, s: v => m.scale = v / 100, min: 60, max: 110, stp: 1 }, swatch(), { t: 'raw', h: '<p class="note">Every size has the same holes, so you can swap hats, noses and arms with a friend.</p>' }],
     paint: [{ t: 'paints', l: 'Pick a colour, then tap a part', g: () => brush, s: v => { brush = v; } }, { t: 'btn', l: 'Wash off all paint', s: () => { m.paint = {}; for (const k in PARTS) m.paint[k] = '#F8FCFF'; commit(); refresh(true); } }, { t: 'raw', h: '<p class="note">This is your plan. It prints in one colour, then you paint the real one to match.</p>' }]
   };
   if (!items[tab]) tab = 'body';
@@ -196,7 +198,7 @@ c3.onpointermove = e => {
   if (id === 'nose') { const b = V.screen([0, -scene.rh * .8, scene.zh]), z = (x, y) => Math.hypot(x - b[0], y - b[1]); m.nose.len = r1(clamp(o.nose.len + (z(e.clientX, e.clientY) - z(grab.X, grab.Y)) * grab.k * 1.3, 5, 16)); }
   if (id === 'eyes') { m.eyes.gap = Math.round(clamp(o.eyes.gap + ox * 4.5, 13, 38)); m.eyes.s = r1(clamp(o.eyes.s + up * .2, 1.2, 2.6)); }
   if (id === 'mouth') m.mouth.w = Math.round(clamp(o.mouth.w + ox * 4.5, 16, 48));
-  if (id === 'arms' || id === 'mitten') { const s = V.screen([0, 0, scene.zm + scene.rm * .35]), X = Math.abs(e.clientX - s[0]) * grab.k / Math.max(.4, Math.abs(Math.cos(V.yaw))) - scene.rm * .9, Y = (s[1] - e.clientY) * grab.k; m.arms.ang = Math.round(clamp(Math.atan2(Y, Math.max(X, .1)) / TAU * 360, 0, 75)); m.arms.len = r1(clamp(Math.hypot(Math.max(X, 0), Y) + scene.rm * .1, 11, 26)); }
+  if (id === 'arms' || id === 'mitten') { const s = V.screen([0, 0, scene.zm + scene.rm * .35]), X = Math.abs(e.clientX - s[0]) * grab.k / Math.max(.4, Math.abs(Math.cos(V.yaw))) - scene.rm * .9, Y = (s[1] - e.clientY) * grab.k; m.arms.ang = Math.round(clamp(Math.atan2(Y, Math.max(X, .1)) / TAU * 360, 0, 60)); m.arms.len = r1(clamp(Math.hypot(Math.max(X, 0), Y) + scene.rm * .1, 11, 26)); }
   if (id === 'buttons') m.buttons.s = r1(clamp(o.buttons.s + ox * .3, 1.3, 2.6));
   if (id === 'scarf') m.scarf.tail = Math.round(clamp(o.scarf.tail - up * 4, 20, 80));
   refresh(false, true);
@@ -253,7 +255,8 @@ function show3(s) { // plate, watch, build
   if (s === 'build') { const n = kit.pieces.length, T = 1500 * n, t0 = performance.now(), f = now => { if (view !== 'print' || stage !== 'build') return; const t = calm.matches ? n : clamp((now - t0) / T, 0, 1) * n, i = Math.min(n - 1, Math.floor(t)); place(t); $('tag').textContent = t >= n ? 'All together!' : i ? `Push in the ${kit.pieces[i].name}` : 'Start with the body'; paint(); if (t < n) moveRaf = requestAnimationFrame(f); }; moveRaf = requestAnimationFrame(f); }
 }
 function openPrint() {
-  view = 'print'; busy = false; hint(''); $('c2').hidden = true; $('c3').hidden = false; $('stage').classList.remove('day'); let facts, tri; const f = d();
+  view = 'print'; dirty = false; busy = false; // a late redraw must not replace the plate
+  hint(''); $('c2').hidden = true; $('c3').hidden = false; $('stage').classList.remove('day'); let facts, tri; const f = d();
   if (mode === 'flake') { out = flakeOutline(f, .25, letters); tri = extrude(out.loops.map(l => thin(l, .02)), out.top.map(l => thin(l, .02)), f.T, .8); V.setMesh(tri.flat()); const pth = out.loops.flatMap(l => l.filter((_, i) => i % 6 === 0)); P = { H: f.T + (out.top.length ? .8 : 0), at: () => pth }; }
   else { clearTimeout(fine); makeKit(.5); tri = kit.tris.flat(); const H = tri.reduce((a, p) => Math.max(a, p[2]), 0), N = 60, bands = Array.from({ length: N + 1 }, () => []); for (const p of kit.path) bands[Math.min(N, Math.floor(p[2] / H * N))].push(p); bands.forEach((b, i) => { b.sort((p, q) => Math.atan2(p[1], p[0]) - Math.atan2(q[1], q[0])); if (!b.length) bands[i] = bands[i - 1] || [[0, 0]]; }); P = { H, at: z => bands[clamp(Math.floor(z / H * N), 0, N)] }; }
   const m = meshFacts(tri), g = mode === 'flake' ? 1.24e-3 * m.v : m.a * .985e-3, mins = Math.round((mode === 'flake' ? 6 + 3.8 * g : 24 + 2.6 * g) / 5) * 5, size = m.hi.map((x, k) => Math.round(x - m.lo[k])); P.layers = Math.max(1, Math.round(P.H / .2)); P.n = 0;
@@ -289,17 +292,29 @@ async function save(kind) {
 const R = (a, b) => a + Math.random() * (b - a), one = a => a[Math.floor(Math.random() * a.length)];
 function luck() {
   const c = d().color; if (mode === 'flake') { const n = 2 + Math.floor(R(0, 3)), ks = ['branch', 'branch', 'diamond', 'star', 'heart', 'ball', 'web']; D.flake = { ...copy(FLAKE0), color: c, ini: d().ini, R: Math.round(R(20, 28)), w: +R(2.4, 3.6).toFixed(1), T: 3, centre: one(['hex', 'ball', 'star']), cr: Math.round(R(4, 8)), parts: Array.from({ length: n }, (_, i) => { const k = i ? one(ks) : 'branch', p = .35 + .62 * i / (n - 1 || 1); return k === 'branch' ? { k, p: Math.min(p, .9), len: +R(5, 11).toFixed(1), ang: one([45, 60, 60, 60, 75]), w: 2.4, tip: one(['round', 'round', 'diamond', 'ball', 'star', 'heart']) } : k === 'web' ? { k, p: Math.min(p, .75), w: 2.2 } : { k, p, s: +R(3, 5).toFixed(1) }; }) }; }
-  else { const a = R(14, 18); D.man = { ...copy(MAN0), color: c, scale: d().scale, fit: d().fit, paint: { hat: one(PAINTS)[0], band: one(PAINTS)[0], scarf: one(PAINTS.slice(2))[0], mitten: one(PAINTS.slice(2))[0] }, r: [a, a * R(.68, .85), a * R(.55, .7)].map(x => +x.toFixed(1)), hat: { k: one(['top', 'beanie', 'party', 'crown']), h: Math.round(R(8, 18)), w: +R(.85, 1.2).toFixed(2) }, nose: { k: one(['carrot', 'carrot', 'button']), len: Math.round(R(7, 12)) }, eyes: { s: +R(1.4, 2.4).toFixed(1), gap: Math.round(R(18, 30)) }, mouth: { k: one(['dots', 'smile']), w: Math.round(R(24, 40)) }, arms: { k: one(['twig', 'mitten']), len: Math.round(R(12, 20)), ang: Math.round(R(48, 68)) }, buttons: { k: one(['ball', 'star', 'heart']), n: 2 + Math.floor(R(0, 2)), s: +R(1.6, 2.4).toFixed(1) }, scarf: { k: one(['on', 'on', 'none']), tail: Math.round(R(40, 78)) } }; }
+  else { const a = R(14, 18); D.man = { ...copy(MAN0), color: c, scale: d().scale, paint: { hat: one(PAINTS)[0], band: one(PAINTS)[0], scarf: one(PAINTS.slice(2))[0], mitten: one(PAINTS.slice(2))[0] }, r: [a, a * R(.68, .85), a * R(.55, .7)].map(x => +x.toFixed(1)), hat: { k: one(['top', 'beanie', 'party', 'crown']), h: Math.round(R(8, 18)), w: +R(.85, 1.2).toFixed(2) }, nose: { k: one(['carrot', 'carrot', 'button']), len: Math.round(R(7, 12)) }, eyes: { s: +R(1.4, 2.4).toFixed(1), gap: Math.round(R(18, 30)) }, mouth: { k: one(['dots', 'smile']), w: Math.round(R(24, 40)) }, arms: { k: one(['twig', 'mitten']), len: Math.round(R(12, 20)), ang: Math.round(R(15, 55)) }, buttons: { k: one(['ball', 'star', 'heart']), n: 2 + Math.floor(R(0, 2)), s: +R(1.6, 2.4).toFixed(1) }, scarf: { k: one(['on', 'on', 'none']), tail: Math.round(R(40, 78)) } }; }
   sel = -1; tab = ''; commit(); refresh(true);
 }
 
 // ---- moving between screens ----
-function open(m) { mode = m; view = 'edit'; sel = -1; tab = ''; cancelAnimationFrame(raf); cancelAnimationFrame(moveRaf); $('home').hidden = true; $('studio').hidden = false; $('c2').hidden = m !== 'flake'; $('c3').hidden = m === 'flake'; $('stage').classList.toggle('day', m === 'man'); if (m === 'man') { V.yaw = -.35; V.pitch = .12; V.dist = 180; V.tz = 30; } if (!last[m]) last[m] = JSON.stringify(d()); refresh(true); dirty = false; remodel(); $('panel').scrollTop = 0; hint(m === 'flake' ? 'Pull an orange dot, or grab any piece.' : 'Pull a snowball to make it grow. Drag the sky to turn.'); }
-function home() { view = 'home'; cancelAnimationFrame(raf); $('studio').hidden = true; $('home').hidden = false; for (const [k, z] of [['flake', FLAKE0], ['man', MAN0]]) $(k === 'flake' ? 'uFlake' : 'uMan').textContent = JSON.stringify(D[k]) === JSON.stringify(z) ? 'Start designing' : 'Keep designing'; }
+function open(m) { mode = m; view = 'edit'; store.set('place', m); keep(); sel = -1; tab = ''; cancelAnimationFrame(raf); cancelAnimationFrame(moveRaf); $('home').hidden = true; $('studio').hidden = false; $('c2').hidden = m !== 'flake'; $('c3').hidden = m === 'flake'; $('stage').classList.toggle('day', m === 'man'); if (m === 'man') { V.yaw = -.35; V.pitch = .12; V.dist = 180; V.tz = 30; } if (!last[m]) last[m] = JSON.stringify(d()); refresh(true); dirty = false; remodel(); $('panel').scrollTop = 0; hint(m === 'flake' ? 'Pull an orange dot, or grab any piece.' : 'Pull a snowball to make it grow. Drag the sky to turn.'); }
+function home() { view = 'home'; store.set('place', null); cancelAnimationFrame(raf); $('studio').hidden = true; $('home').hidden = false; for (const [k, z] of [['flake', FLAKE0], ['man', MAN0]]) $(k === 'flake' ? 'uFlake' : 'uMan').textContent = JSON.stringify(D[k]) === JSON.stringify(z) ? 'Start designing' : 'Keep designing'; }
 $('goFlake').onclick = () => open('flake'); $('goMan').onclick = () => open('man'); $('bHome').onclick = home;
 $('bPrint').onclick = () => view === 'print' ? open(mode) : openPrint(); $('bUndo').onclick = () => step(hist, fut); $('bRedo').onclick = () => step(fut, hist); $('bLuck').onclick = luck;
 $('bNew').onclick = () => { D[mode] = copy(mode === 'flake' ? FLAKE0 : MAN0); sel = -1; tab = ''; commit(); refresh(true); hint('Fresh start. Press Undo to get your old one back.'); };
 $('who').value = store.get('who') || ''; $('who').oninput = () => store.set('who', $('who').value);
+// ---- my saves: copies kept in this browser ----
+const saves = () => store.get('saves') || [];
+function thumb() { const src = mode === 'flake' ? c2 : c3, c = document.createElement('canvas'), k = Math.min(src.width, src.height); c.width = c.height = 132; const g = c.getContext('2d'); g.fillStyle = mode === 'flake' ? '#12304A' : '#BFE0F2'; g.fillRect(0, 0, 132, 132); if (view !== 'print' && k) { if (mode === 'man') V.draw(); g.drawImage(src, (src.width - k) / 2, (src.height - k) / 2, k, k, 0, 0, 132, 132); } return c.toDataURL('image/jpeg', .8); }
+function listSaves(say) {
+  const l = saves(); $('saveSay').textContent = say || (l.length ? 'These stay on this laptop, in this browser.' : 'Nothing here yet. Save a copy, then try something new.');
+  $('saveList').innerHTML = l.map((s, i) => `<li><button data-open="${i}"><img src="${esc(s.pic)}" alt=""><b>${esc(s.name)}</b><small>${s.kind === 'flake' ? 'Snowflake' : 'Snowman'}, ${esc(s.when)}</small></button><button class="x" data-del="${i}">Delete</button></li>`).join('');
+  $('saveList').querySelectorAll('[data-open]').forEach(b => b.onclick = () => { const s = saves()[+b.dataset.open]; commit(); $('saves').close(); mode = s.kind; if (!last[mode]) last[mode] = JSON.stringify(d()); D[mode] = s.kind === 'man' ? whole({ ...copy(MAN0), ...copy(s.design) }) : copy(s.design); commit(); open(mode); hint('Opened. Press Undo to go back to the one before.'); });
+  $('saveList').querySelectorAll('[data-del]').forEach(b => b.onclick = () => { if (b.textContent === 'Delete') { b.textContent = 'Sure?'; return; } const l = saves(); l.splice(+b.dataset.del, 1); store.set('saves', l); listSaves(); });
+}
+$('bSaves').onclick = () => { commit(); listSaves(); $('saves').showModal(); }; $('saveClose').onclick = () => $('saves').close(); $('saves').onclick = e => { if (e.target === $('saves')) $('saves').close(); };
+$('saveNow').onclick = () => { const l = saves(); if (l.length >= 24) return listSaves('The list is full. Delete one first.'); const n = l.filter(s => s.kind === mode).length + 1; l.unshift({ name: `${$('who').value.trim() || 'My'} ${mode === 'flake' ? 'snowflake' : 'snowman'} ${n}`, kind: mode, design: copy(d()), when: new Date().toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }), pic: thumb() }); listSaves(store.set('saves', l) ? 'Saved a copy.' : 'This browser is not letting us save. Download the file instead.'); };
+addEventListener('pagehide', () => { if (view === 'edit') commit(); }); // closing or refreshing mid-change still saves
 addEventListener('keydown', e => { if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z' && view === 'edit' && e.target.type !== 'text') { e.preventDefault(); e.shiftKey ? step(fut, hist) : step(hist, fut); } });
 new ResizeObserver(() => paint()).observe($('stage'));
 
@@ -312,5 +327,6 @@ new ResizeObserver(() => paint()).observe($('stage'));
     const keep = D.man; mode = 'man'; D.man = { ...copy(MAN0), hat: { k: 'top', h: 13, w: 1 }, arms: { k: 'twig', len: 16, ang: 45 }, mouth: { k: 'dots', w: 34 }, buttons: { k: 'ball', n: 3, s: 1.8 }, scarf: { k: 'on', tail: 62 } }; build(.8);
     Object.assign(V, { dist: 172, tz: 34, yaw: -.35, pitch: .1, bed: null, mono: null }); c3.width = c3.height = 900; V.draw(); $('artMan').src = c3.toDataURL(); D.man = keep; mode = 'flake';
   }
-  home(); document.fonts?.load('700 40px Fredoka').then(() => { if (view === 'edit') refresh(); });
+  const place = store.get('place'); home(); if (place === 'flake' || (place === 'man' && V.g)) open(place); // a refresh comes back to the same design
+  document.fonts?.load('700 40px Fredoka').then(() => { if (view === 'edit') refresh(); });
 }

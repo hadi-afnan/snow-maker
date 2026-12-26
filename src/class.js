@@ -21,7 +21,7 @@ async function readKid(buf) { // one child's file -> { name, kind, parts: [{ nam
     for (let i = 0; i < P.length; i += 3) { lo[0] = Math.min(lo[0], P[i] + x); hi[0] = Math.max(hi[0], P[i] + x); lo[1] = Math.min(lo[1], P[i + 1] + y); hi[1] = Math.max(hi[1], P[i + 1] + y); }
     parts.push({ name: unxml(m[2]), mesh: m[3], x, y });
   }
-  if (!parts.length) throw new Error('no parts'); return { name: title.replace(/ snow(man|flake)$/, '') || 'No name', kind, parts, lo, w: hi[0] - lo[0], d: hi[1] - lo[1], g: kind === 'snowflake' ? vol * 1.24e-3 : area * .985e-3, dots };
+  if (!parts.length) throw new Error('no parts'); return { name: title.replace(/ snow(man|flake)$/, '') || 'No name', kind, old: kind === 'snowman' && !t.includes('>Standard fit 1<'), parts, lo, w: hi[0] - lo[0], d: hi[1] - lo[1], g: kind === 'snowflake' ? vol * 1.24e-3 : area * .985e-3, dots };
 }
 // Fills plates in the order files arrive, in rows from the back of the bed. Each child's pieces stay together.
 function packKids(kids, most, bed = 240, gap = 6) { // -> plates of { kid, x, y } (left, back corner)

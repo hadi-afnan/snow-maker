@@ -148,12 +148,17 @@ function flakeMesh(f, letters, h = .15) {
 }
 
 // ---------- Snowman ----------
-const MAN0 = { scale: .7, r: [17, 13, 10], hat: { k: 'none', h: 12, w: 1 }, nose: { k: 'carrot', len: 9 }, eyes: { s: 1.7, gap: 24 }, mouth: { k: 'none', w: 32 },
-  arms: { k: 'none', len: 15, ang: 48 }, buttons: { k: 'none', n: 3, s: 1.8 }, scarf: { k: 'none', tail: 60 }, fit: 'normal', color: '#F4FAFF' };
+const MAN0 = { scale: .7, r: [17, 13, 10], hat: { k: 'top', h: 12, w: 1 }, nose: { k: 'carrot', len: 9 }, eyes: { s: 1.7, gap: 24 }, mouth: { k: 'none', w: 32 },
+  arms: { k: 'twig', len: 15, ang: 36 }, buttons: { k: 'none', n: 3, s: 1.8 }, scarf: { k: 'none', tail: 60 }, color: '#F4FAFF' };
 const v3 = { len: Math.hypot, norm(a) { const l = Math.hypot(...a) || 1; return a.map(x => x / l); }, cross: (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]], dot: (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2] };
 // The snowman prints as a body plus push-in pieces that lie on a flat side, so nothing hangs in the air.
 // Each piece is modelled in its own frame, resting on z = 0; `at` places that frame on the finished snowman.
-const FLAT = .7, FITS = { snug: .08, normal: .15, loose: .24 }; // FLAT: how far below its axis a round stick is cut; FITS: gap all round, printed mm
+const FLAT = .7; // how far below its axis a round stick is cut
+// The same on every snowman whatever its size, in printed mm, so any hat, nose or arm fits any body. To change the fit for everyone, change gap.
+const FITTING = { gap: .15, stick: 1.8, deep: 4.5, post: 2.5, tall: 3.5, tilt: 12, face: 2.7, brim: 12 }; // nose and arm radius and depth; hat post radius and height; nose tilt; space kept clear round the nose; hat brim the arms keep clear of
+const ARM_SHAPES = (() => { // balls that stand in for the longest, shortest and widest arms anyone can make: [out from the body, up, radius] in mm
+  const out = []; for (const s of [.6, .85, 1.1]) for (const l of [11, 18, 26]) { const L = Math.max(l * s, 9); for (let d = 4; d <= L; d += 3) out.push([d, 0, 1.8]); const a = Math.max(L * .5, 6.5); out.push([a + L * .28, L * .22 + 2 * s, 1.6], [a + L * .14, L * .11 + s, 1.6]); const b = Math.max(3.6 * s, 2.5); out.push([L + 2 * s, 0, b], [L + 3.5 * s, b + 1.6 * s, 1.4]); } return out;
+})();
 const along = (at, p) => [0, 1, 2].map(i => at.o[i] + p[0] * at.u[i] + p[1] * at.v[i] + p[2] * at.w[i]);
 function primitives(P) {
   const add = (id, c, R, f) => P.push({ id, c, R, f });
@@ -180,13 +185,14 @@ function union(P, nb = 0) { // the first nb shapes melt together; returns distan
 function bounds(P, pad = 1) { const lo = [1e9, 1e9], hi = [-1e9, -1e9, -1e9]; for (const p of P) for (let k = 0; k < 3; k++) { if (k < 2) lo[k] = Math.min(lo[k], p.c[k] - p.R - pad); hi[k] = Math.max(hi[k], p.c[k] + p.R + pad); } return { lo, hi }; }
 function manScene(m) { // front is -y, up is +z, millimetres before scaling
   const n = m.r.length, z = [m.r[0] * .7]; for (let i = 1; i < n; i++) z[i] = z[i - 1] + .72 * (m.r[i - 1] + m.r[i]);
-  const P = [], { add, ball, rod, torus } = primitives(P), s = m.scale, gap = (FITS[m.fit] || FITS.normal) / s;
+  const P = [], { add, ball, rod, torus } = primitives(P), s = m.scale, F = FITTING, gap = F.gap / s;
   const hi = n - 1, mi = Math.max(0, n - 2), rh = m.r[hi], zh = z[hi], rm = m.r[mi], zm = z[mi];
   const surf = (i, az, el, k = 1) => { const a = rad(az), e = rad(el), r = m.r[i] * k; return [Math.sin(a) * Math.cos(e) * r, -Math.cos(a) * Math.cos(e) * r, z[i] + Math.sin(e) * r]; };
   for (let i = 0; i < n; i++) ball('ball' + i, [0, 0, z[i]], m.r[i]);
-  // face
-  if (m.eyes.s) for (const s of [-1, 1]) { const e = Math.min(2.6, m.eyes.s); ball('eyes', surf(hi, s * m.eyes.gap, 20, 1 - e * .35 / rh), e); }
-  const mouth = t => surf(hi, t * m.mouth.w, -34 + 16 * t * t, 1 - .5 / rh); // set in a little, so its underside prints cleanly
+  // face: eyes and mouth move aside so that anyone's nose has room
+  const offNose = (az, el, k) => { const p = surf(hi, az, el, k), a = rad(F.tilt), q = [p[0], p[1] + rh, p[2] - zh], u = [0, -Math.cos(a), Math.sin(a)], t = v3.dot(q, u); return Math.sqrt(Math.max(0, v3.dot(q, q) - t * t)); };
+  if (m.eyes.s) for (const s of [-1, 1]) { const e = Math.min(2.6, m.eyes.s), k = 1 - e * .35 / rh; let az = m.eyes.gap; while (az < 60 && offNose(az, 20, k) < F.face / m.scale + e) az++; ball('eyes', surf(hi, s * az, 20, k), e); }
+  const mouth = t => { const k = 1 - .5 / rh; let el = -34 + 16 * t * t; while (el > -60 && offNose(t * m.mouth.w, el, k) < F.face / s + 1.15) el--; return surf(hi, t * m.mouth.w, el, k); }; // set in a little, so its underside prints cleanly
   if (m.mouth.k === 'dots') for (const t of [-1, -.5, 0, .5, 1]) ball('mouth', mouth(t), 1.15);
   if (m.mouth.k === 'smile') for (let i = -4; i < 4; i++) rod('mouth', mouth(i / 4), mouth((i + 1) / 4), 1.05);
   // buttons
@@ -212,38 +218,40 @@ function manScene(m) { // front is -y, up is +z, millimetres before scaling
   const stick = (T, id, a, b, r1, r2 = r1) => T.rod(id, [...a, r1 * FLAT], [...b, r2 * FLAT], r1, r2), slim = .1 / s; // the pushed-in end is a touch slimmer
   // hat: flat underneath, held by a post on the head
   const H = m.hat.h, w = m.hat.w, z0 = zh + rh * .5; let post = null;
-  if (m.hat.k !== 'none') {
-    const at = { o: [0, 0, z0], u: [1, 0, 0], v: [0, 1, 0], w: [0, 0, 1] }, W = rh * .74 * w, tall = { top: 2 + H, beanie: Math.max(rh * .75, H * .9), party: rh * .45 + H * 1.3, crown: 3 + H * .55 }[m.hat.k];
-    const r = Math.min(2.5 / s, rh * .42), h = Math.min(3.5 / s, m.hat.k === 'crown' ? tall * .45 + 1 : tall - 1.6 / s), ch = .5 / s; post = { r, h };
+  {
+    const at = { o: [0, 0, z0], u: [1, 0, 0], v: [0, 1, 0], w: [0, 0, 1] }, W = Math.max(rh * .74 * w, 4.2 / s), tall = { top: Math.max(2 + H, 5.6 / s), beanie: Math.max(rh * .75, H * .9, 7 / s), party: Math.max(rh * .45 + H * 1.3, 11 / s), crown: Math.max(3 + H * .55, 5 / s) }[m.hat.k]; // never so small that the hole breaks through
+    const r = F.post / s, h = F.tall / s, ch = .5 / s; post = { r, h };
     piece('hat', at, T => {
-      if (m.hat.k === 'top') { const B = rh * 1.12 * Math.sqrt(w); T.turned('hat', [[0, 0], [B, 0], [B, 2], [W, 2], [W * 1.06, 2 + H], [0, 2 + H]]); T.turned('band', [[0, 1.6], [W + .9, 1.6], [W + .9, Math.min(4.6, 1 + H)], [0, Math.min(4.6, 1 + H)]]); }
-      if (m.hat.k === 'beanie') { const q = rh * 1.08, pr = []; for (let i = 0; i <= 10; i++) { const a = i / 10 * Math.PI / 2; pr.push([q * .9 * Math.cos(a), 1 + (tall - 1) * Math.sin(a)]); } T.turned('hat', [[0, 0], [q * .9, 0], ...pr.slice(0, 10), [0, tall]]); T.torus('band', [0, 0, 1.4], rh * .86, 2.3); T.ball('band', [0, 0, tall + 1.2 + w], 2.4 + 1.2 * w); }
-      if (m.hat.k === 'party') { T.turned('hat', [[0, 0], [rh * .82 * w, 0], [1.6, tall], [0, tall]]); T.ball('band', [0, 0, tall + .8], 2.6); }
+      if (m.hat.k === 'top') { const B = Math.max(rh * 1.12 * Math.sqrt(w), W * 1.06 + 1); T.turned('hat', [[0, 0], [B, 0], [B, 2], [W, 2], [W * 1.06, tall], [0, tall]]); T.turned('band', [[0, 1.6], [W + .9, 1.6], [W + .9, Math.min(4.6, tall - 1)], [0, Math.min(4.6, tall - 1)]]); }
+      if (m.hat.k === 'beanie') { const q = Math.max(rh * 1.08, 5.8 / s), pr = []; for (let i = 0; i <= 10; i++) { const a = i / 10 * Math.PI / 2; pr.push([q * .9 * Math.cos(a), 1 + (tall - 1) * Math.sin(a)]); } T.turned('hat', [[0, 0], [q * .9, 0], ...pr.slice(0, 10), [0, tall]]); T.torus('band', [0, 0, 1.4], q * .8, 2.3); T.ball('band', [0, 0, tall + 1.2 + w], 2.4 + 1.2 * w); }
+      if (m.hat.k === 'party') { T.turned('hat', [[0, 0], [Math.max(rh * .82 * w, 5.6 / s), 0], [1.6, tall], [0, tall]]); T.ball('band', [0, 0, tall + .8], 2.6); }
       if (m.hat.k === 'crown') {
-        const ro = rh * .86, hh = tall; T.turned('hat', [[0, 0], [ro - .6, 0], [ro - .6, hh * .45], [0, hh * .45]]);
+        const ro = Math.max(rh * .86, 4.8 / s), hh = tall; T.turned('hat', [[0, 0], [ro - .6, 0], [ro - .6, hh * .45], [0, hh * .45]]);
         T.add('hat', [0, 0, hh / 2], Math.hypot(ro + 1, hh), (x, y, Z) => { const r = Math.hypot(x, y), a = Math.atan2(x, -y) / TAU * 6, tri = 1 - 2 * Math.abs(a - Math.round(a)); return Math.max(Math.abs(r - ro + .6) - 1.3, -Z, (Z - hh * (.45 + .55 * tri)) * .6); });
         for (let i = 0; i < 6; i++) T.ball('band', [Math.sin(i * TAU / 6) * (ro - .6), -Math.cos(i * TAU / 6) * (ro - .6), hh], 1.7);
       }
     }, (x, y, Z) => Math.max((Math.hypot(x, y) - r - gap - Math.max(0, ch - Math.max(0, Z)) + Math.max(0, Z - h - .2 / s)) * .7, m.hat.k === 'crown' ? -9 : Z - tall + 1.2 / s)); // the hole: wider at the rim, with a sloping roof
   }
   // nose
-  if (m.nose.k !== 'none') {
-    const deep = Math.min(4.5 / s, rh * .6), r = Math.min(Math.max(2.5, 1.9 / s), rh * .34), t = rad(m.nose.k === 'carrot' ? 12 : 0), u = [0, -Math.cos(t), Math.sin(t)], w = [0, Math.sin(t), Math.cos(t)], e = [0, -rh, zh], o = [0, 1, 2].map(i => e[i] - deep * u[i] - r * FLAT * w[i]), at = { o, u, v: [1, 0, 0], w };
+  {
+    const deep = F.deep / s, r = F.stick / s, t = rad(F.tilt), wide = (F.face - .15) / s, u = [0, -Math.cos(t), Math.sin(t)], w = [0, Math.sin(t), Math.cos(t)], e = [0, -rh, zh], o = [0, 1, 2].map(i => e[i] - deep * u[i] - r * FLAT * w[i]), at = { o, u, v: [1, 0, 0], w };
     piece('nose', at, T => {
       stick(T, 'nose', [r, 0], [deep, 0], r - slim, r);
-      if (m.nose.k === 'carrot') stick(T, 'nose', [deep, 0], [deep + m.nose.len, 0], r, .9); else { let b = r + .5 + m.nose.len * .1; const hits = b => P.some(p => (p.id === 'eyes' || p.id === 'mouth') && p.R < 4 && Math.hypot(p.c[0], p.c[1] + rh + b, p.c[2] - zh - (b - r) * FLAT) < b + p.R + gap + .2); while (b > r * .9 && hits(b)) b -= .1; stick(T, 'nose', [deep, 0], [deep + b, 0], r); T.ball('nose', [deep + b + gap, 0, b * FLAT], b); }
+      const b = clamp(m.nose.k === 'carrot' ? 2.7 : 2.3 + m.nose.len * .1, r, wide), flare = deep + .5 / s, full = deep + b * 1.05 + gap; // widest only where it is clear of the face
+      stick(T, 'nose', [deep, 0], [flare, 0], r);
+      if (m.nose.k === 'carrot') { stick(T, 'nose', [flare, 0], [full, 0], r, b); stick(T, 'nose', [full, 0], [Math.max(deep + m.nose.len, full + 5 / s), 0], b, .9); } else { stick(T, 'nose', [flare, 0], [full, 0], r); T.ball('nose', [full, 0, b * FLAT], b); }
     }); socket(at, r);
   }
   // arms: they swing down if the head or hat is in the way
-  if (m.arms.k !== 'none') {
-    const twig = m.arms.k === 'twig', r = Math.max(twig ? 1.9 : 2.4, 1.6 / s), deep = Math.min(5.5 / s, rm * .6), L = Math.max(11, m.arms.len), end = Math.max(1.4, 1.25 / s);
+  {
+    const twig = m.arms.k !== 'mitten', r = F.stick / s, deep = F.deep / s, L = Math.max(11, m.arms.len, 9 / s), end = clamp(1.5, 1.25 / s, r), fork = deep + Math.max(L * .5, 6.5 / s);
     const build = k => T => { // k mirrors the left arm so its flat side also faces back
-      stick(T, 'arms', [r, 0], [deep, 0], r - slim, r); stick(T, 'arms', [deep, 0], [deep + L, 0], r, twig ? Math.max(1.5, end) : r * .9);
-      if (twig) stick(T, 'arms', [deep + Math.max(L * .5, 6), 0], [deep + Math.max(L * .5, 6) + L * .28, k * (L * .22 + 2)], end, end); else { const b = Math.max(3.6, r * 1.4), q = r * .75; T.ball('mitten', [deep + L + 2, 0, b * FLAT], b); stick(T, 'mitten', [deep + L, 0], [deep + L + 3.5, k * (b + 1.6)], q, q); }
+      stick(T, 'arms', [r, 0], [deep, 0], r - slim, r); stick(T, 'arms', [deep, 0], [deep + L, 0], r, twig ? end : r * .9);
+      if (twig) stick(T, 'arms', [fork, 0], [fork + L * .28, k * (L * .22 + 2)], end, end); else { const b = Math.max(3.6, 2.5 / s), q = Math.min(r * .75, b * .6); T.ball('mitten', [deep + L + 2, 0, b * FLAT], b); stick(T, 'mitten', [deep + L, 0], [deep + L + 3.5, k * (b + 1.6)], q, q); }
     };
     const pose = (a, k) => { const c = Math.cos(rad(a)), q = Math.sin(rad(a)), e = rad(Math.min(40, a * .55)), u = [k * c, 0, q], w = [0, -1, 0], p = [k * rm * Math.cos(e), 0, zm + rm * Math.sin(e)]; return { u, v: v3.cross(w, u), w, o: [0, 1, 2].map(i => p[i] - deep * u[i] - r * FLAT * w[i]) }; };
-    const T = []; build(1)(primitives(T)); const hat = parts[0] && parts[0].name === 'hat' ? union(parts[0].L) : null; let ang = m.arms.ang;
-    const clear = a => { const at = pose(a, 1); for (let i = 0; i <= 24; i++) for (const [o, f] of [[0, 1], [1, .8]]) { const d = deep + r + (L - r + 4) * i / 24 * f, p = along(at, [d, o * (L * .22 + 2) * i / 24, r * FLAT]), R = r + .8; if (Math.hypot(p[0], p[1], p[2] - zh) < rh + R || (hat && hat(p[0], p[1], p[2] - z0) < R)) return false; } return true; };
+    const hat = union(parts[0].L), brim = F.brim / s, own = []; for (let i = 0; i <= 12; i++) own.push([r + (L + 2 - r) * i / 12, 0, twig ? r : i > 10 ? 3.6 : r]); let ang = m.arms.ang;
+    const clear = a => { const at = pose(a, 1); return [...own, ...ARM_SHAPES.map(q => q.map(x => x / s))].every(([d, o, R]) => { const p = along(at, [deep + d, o, r * FLAT]), out = Math.hypot(p[0], p[1]), h = p[2] - z0; R += .6 / s; return Math.hypot(out, p[2] - zh) > rh + R && Math.hypot(Math.max(0, out - brim), h) > R && hat(p[0], p[1], h) > R; }); };
     while (ang > 0 && !clear(ang)) ang = Math.max(0, ang - 3);
     for (const k of [-1, 1]) { const at = pose(ang, k); piece(k < 0 ? 'left arm' : 'right arm', at, build(k)); socket(at, r); } // seen from behind the snowman, k < 0 is its left in our view
   }
@@ -345,8 +353,8 @@ function manCheck(m, S, pieces) {
   out.push({ ok: hang < 30, name: 'No supports', text: hang < 30 ? 'Every piece sits flat, so nothing hangs in the air.' : 'A big snowball hangs over a small one.', fix() { for (let i = 1; i < n; i++) m.r[i] = Math.min(m.r[i], m.r[i - 1] * .92); } });
   let mz = 0, vol = 0; m.r.forEach((q, i) => { mz += q ** 3 * S.z[i]; vol += q ** 3; }); const lean = m.r[0] * .714 / (mz / vol); // width of the foot against the height of the balance point
   out.push({ ok: lean > .32, name: 'Stands up', text: lean > .32 ? 'Its foot is wide enough for its height.' : 'It is top-heavy. It could fall over.', fix() { m.r[0] = Math.max(m.r[0], 12); for (let i = 1; i < n; i++) m.r[i] = Math.min(m.r[i], m.r[i - 1] * .9); } });
-  const need = 5.4, small = (m.nose.k !== 'none' || m.hat.k !== 'none') && S.rh * s < need || m.arms.k !== 'none' && S.rm * s < need;
-  if (pieces.length > 1) out.push({ ok: !small, name: 'Pieces fit', text: small ? 'A snowball is too small for the holes.' : `${pieces.length - 1} ${pieces.length === 2 ? 'piece pushes' : 'pieces push'} into the body.`, fix() { const k = need / s + .2; m.r[n - 1] = Math.max(m.r[n - 1], k); m.r[Math.max(0, n - 2)] = Math.max(m.r[Math.max(0, n - 2)], k); } });
+  const need = 5.6, small = S.rh * s < need || S.rm * s < need;
+  if (pieces.length > 1) out.push({ ok: !small, name: 'Pieces fit', text: small ? 'A snowball is too small for the holes.' : 'Standard holes, so you can swap pieces with a friend.', fix() { const k = need / s + .2; m.r[n - 1] = Math.max(m.r[n - 1], k); m.r[Math.max(0, n - 2)] = Math.max(m.r[Math.max(0, n - 2)], k); } });
   const holes = pieces.reduce((a, p) => a + openEdges(p.g), 0); out.push({ ok: !holes, name: 'Solid', text: holes ? 'There is a gap in the surface. Change a slider a little.' : 'No gaps in the surface.', fix() { } });
   return out;
 }
@@ -385,7 +393,7 @@ function threeMF(title, parts, s, settings, png) {
   const files = [
     { name: '[Content_Types].xml', data: `${H}<Types xmlns="${R}content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="model" ContentType="application/vnd.ms-package.3dmanufacturing-3dmodel+xml"/><Default Extension="png" ContentType="image/png"/></Types>` },
     { name: '_rels/.rels', data: `${H}<Relationships xmlns="${R}relationships"><Relationship Target="/3D/3dmodel.model" Id="rel-1" Type="http://schemas.microsoft.com/3dmanufacturing/2013/01/3dmodel"/>${png ? `<Relationship Target="/Metadata/plate_1.png" Id="rel-2" Type="${R}relationships/metadata/thumbnail"/>` : ''}</Relationships>` },
-    { name: '3D/3dmodel.model', data: `${H}<model unit="millimeter" xml:lang="en-US" xmlns="http://schemas.microsoft.com/3dmanufacturing/core/2015/02" xmlns:BambuStudio="http://schemas.bambulab.com/package/2021"><metadata name="Application">BambuStudio-02.08.02.61</metadata><metadata name="BambuStudio:3mfVersion">1</metadata><metadata name="Title">${xml(title)}</metadata><resources>${obj.join(N)}${wrap.join('')}</resources><build>${parts.map((p, i) => `<item objectid="${i + 1001}" transform="1 0 0 0 1 0 0 0 1 ${f3(p.at[0] + bed)} ${f3(p.at[1] + bed)} 0" printable="1"/>`).join('')}</build></model>` },
+    { name: '3D/3dmodel.model', data: `${H}<model unit="millimeter" xml:lang="en-US" xmlns="http://schemas.microsoft.com/3dmanufacturing/core/2015/02" xmlns:BambuStudio="http://schemas.bambulab.com/package/2021"><metadata name="Application">BambuStudio-02.08.02.61</metadata><metadata name="BambuStudio:3mfVersion">1</metadata><metadata name="Title">${xml(title)}</metadata><metadata name="Description">Standard fit 1</metadata><resources>${obj.join(N)}${wrap.join('')}</resources><build>${parts.map((p, i) => `<item objectid="${i + 1001}" transform="1 0 0 0 1 0 0 0 1 ${f3(p.at[0] + bed)} ${f3(p.at[1] + bed)} 0" printable="1"/>`).join('')}</build></model>` },
     { name: 'Metadata/model_settings.config', data: `${H}<config>${parts.map((p, i) => `<object id="${i + 1001}"><metadata key="name" value="${xml(p.name)}"/><metadata key="extruder" value="1"/><part id="${i + 1}" subtype="normal_part"><metadata key="name" value="${xml(p.name)}"/><metadata key="matrix" value="1 0 0 0 0 1 0 0 0 0 1 0 0 0 0 1"/></part></object>`).join('')}<plate><metadata key="plater_id" value="1"/><metadata key="plater_name" value="${xml(title)}"/><metadata key="locked" value="false"/>${parts.map((_, i) => `<model_instance><metadata key="object_id" value="${i + 1001}"/><metadata key="instance_id" value="0"/></model_instance>`).join('')}</plate></config>` }
   ];
   if (settings) files.push({ name: 'Metadata/project_settings.config', data: settings }); if (png) files.push({ name: 'Metadata/plate_1.png', data: png });
