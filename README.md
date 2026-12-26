@@ -1,1 +1,9 @@
-# snow-maker
+# Snow studio
+
+A 3D design site for children. They choose a snowflake or a snowman, pull its parts into shape, watch it print layer by layer, and download an STL file for a 3D printer.
+
+- `index.html` is the whole site in one file. It works offline and sends no data anywhere: names and designs stay in the browser.
+- `src/` holds the source. After a change, run `python src/build.py` to rebuild `index.html`.
+- `node src/test.js flake 25` and `node src/test.js man 12` check that random designs make solid, one-piece print files.
+
+Uses [earcut](https://github.com/mapbox/earcut) (ISC License, © Mapbox) and the [Fredoka](https://fonts.google.com/specimen/Fredoka) typeface (SIL Open Font License).
