@@ -5,7 +5,7 @@ class View3D {
     this.yaw = -.45; this.pitch = .22; this.dist = 170; this.tz = 28; this.fov = rad(28); this.clip = 1e6; this.bed = '#1B4260'; this.shadow = 20; this.mono = null; this.sel = -1; this.pulse = 0; this.head = null;
     const sh = (t, s) => { const o = g.createShader(t); g.shaderSource(o, '#version 300 es\nprecision highp float;' + s); g.compileShader(o); if (!g.getShaderParameter(o, g.COMPILE_STATUS)) throw new Error(g.getShaderInfoLog(o)); return o; };
     const p = this.p = g.createProgram();
-    g.attachShader(p, sh(g.VERTEX_SHADER, 'in vec3 aP;in vec3 aN;in vec4 aC;uniform mat4 uM;uniform vec3 uO;out vec3 vP;out vec3 vN;out vec4 vC;void main(){vP=aP+uO;vN=aN;vC=aC;gl_Position=uM*vec4(vP,1.);}'));
+    g.attachShader(p, sh(g.VERTEX_SHADER, 'in vec3 aP;in vec3 aN;in vec4 aC;uniform mat4 uM,uW;uniform vec3 uO;out vec3 vP;out vec3 vN;out vec4 vC;void main(){vP=(uW*vec4(aP,1.)).xyz+uO;vN=mat3(uW)*aN;vC=aC;gl_Position=uM*vec4(vP,1.);}'));
     g.attachShader(p, sh(g.FRAGMENT_SHADER, `in vec3 vP;in vec3 vN;in vec4 vC;out vec4 o;uniform int uMode;uniform vec3 uE,uMono,uBed;uniform float uClip,uSel,uPulse,uShadow,uLines,uUseMono;
 void main(){
  if(uMode==1){float r=length(vP.xy);vec2 q=abs(fract(vP.xy/10.+.5)-.5)*10.;float w=fwidth(vP.x)+fwidth(vP.y);float l=1.-smoothstep(0.,w,min(q.x,q.y));
@@ -22,7 +22,7 @@ void main(){
  if(abs(vC.a*255.-uSel)<.5)c=mix(c,vec3(1.,.82,.25),uPulse);
  o=vec4(c,1.);}`));
     ['aP', 'aN', 'aC'].forEach((a, i) => g.bindAttribLocation(p, i, a)); g.linkProgram(p); if (!g.getProgramParameter(p, g.LINK_STATUS)) throw new Error(g.getProgramInfoLog(p));
-    this.u = {}; for (const n of ['uM', 'uO', 'uMode', 'uE', 'uMono', 'uBed', 'uClip', 'uSel', 'uPulse', 'uShadow', 'uLines', 'uUseMono']) this.u[n] = g.getUniformLocation(p, n);
+    this.u = {}; for (const n of ['uM', 'uW', 'uO', 'uMode', 'uE', 'uMono', 'uBed', 'uClip', 'uSel', 'uPulse', 'uShadow', 'uLines', 'uUseMono']) this.u[n] = g.getUniformLocation(p, n);
     const q = 64, Z = -.02; this.floor = this.make([-q, -q, Z, q, -q, Z, q, q, Z, -q, -q, Z, q, q, Z, -q, q, Z]);
     this.nozzle = this.make(...View3D.nozzleMesh()); this.lines = 0;
   }
@@ -37,7 +37,9 @@ void main(){
     if (idx) { const b = g.createBuffer(); bufs.push(b); g.bindBuffer(g.ELEMENT_ARRAY_BUFFER, b); g.bufferData(g.ELEMENT_ARRAY_BUFFER, new Uint32Array(idx), g.STATIC_DRAW); }
     g.bindVertexArray(null); return { vao, bufs, n: idx ? idx.length : n, idx: !!idx };
   }
-  setMesh(...a) { if (this.mesh) { this.mesh.bufs.forEach(b => this.g.deleteBuffer(b)); this.g.deleteVertexArray(this.mesh.vao); } this.mesh = this.make(...a); }
+  free(m) { m.bufs.forEach(b => this.g.deleteBuffer(b)); this.g.deleteVertexArray(m.vao); }
+  setMesh(...a) { if (this.mesh) this.free(this.mesh); this.setParts([]); this.mesh = this.make(...a); }
+  setParts(list) { (this.parts || []).forEach(p => this.free(p.m)); this.parts = list.map(a => ({ m: this.make(...a), at: null })); if (list.length && this.mesh) { this.free(this.mesh); this.mesh = null; } } // several pieces, each with its own place
   eye() { const c = Math.cos(this.pitch); return [Math.sin(this.yaw) * c * this.dist, -Math.cos(this.yaw) * c * this.dist, this.tz + Math.sin(this.pitch) * this.dist]; }
   axes() { const e = this.eye(), f = v3.norm([-e[0], -e[1], this.tz - e[2]]), r = v3.norm(v3.cross(f, [0, 0, 1])); return { e, f, r, u: v3.cross(r, f) }; }
   fit(w, h) { return Math.tan(this.fov / 2) * (w < h ? h / w : 1); } // keep the model whole on narrow screens
@@ -51,9 +53,9 @@ void main(){
     const M = []; for (let i = 0; i < 3; i++) M.push(r[i] * a, u[i] * s, -f[i] * A, f[i]); M.push(de(r) * a, de(u) * s, -de(f) * A + B, de(f));
     const c = x => [1, 3, 5].map(i => parseInt(x.slice(i, i + 2), 16) / 255), U = this.u;
     g.viewport(0, 0, w, h); g.clearColor(0, 0, 0, 0); g.clear(g.COLOR_BUFFER_BIT | g.DEPTH_BUFFER_BIT); g.enable(g.DEPTH_TEST); g.enable(g.BLEND); g.blendFuncSeparate(g.SRC_ALPHA, g.ONE_MINUS_SRC_ALPHA, g.ONE, g.ONE_MINUS_SRC_ALPHA); g.useProgram(this.p);
-    g.uniformMatrix4fv(U.uM, false, M); g.uniform3fv(U.uE, e); g.uniform1f(U.uClip, this.clip); g.uniform1f(U.uSel, this.sel); g.uniform1f(U.uPulse, this.pulse); g.uniform1f(U.uShadow, this.shadow); g.uniform1f(U.uLines, this.lines); g.uniform3fv(U.uMono, c(this.mono || '#ffffff')); g.uniform1f(U.uUseMono, this.mono ? 1 : 0); g.uniform3fv(U.uBed, c(this.bed || '#000000'));
-    const go = (m, mode, o = [0, 0, 0]) => { g.uniform1i(U.uMode, mode); g.uniform3fv(U.uO, o); g.bindVertexArray(m.vao); m.idx ? g.drawElements(g.TRIANGLES, m.n, g.UNSIGNED_INT, 0) : g.drawArrays(g.TRIANGLES, 0, m.n); };
-    if (this.bed) go(this.floor, 1); if (this.mesh) go(this.mesh, 0);
+    g.uniformMatrix4fv(U.uM, false, M); g.uniform3fv(U.uE, e); g.uniform1f(U.uClip, this.clip); g.uniform1f(U.uSel, this.sel); g.uniform1f(U.uPulse, this.pulse); g.uniform1f(U.uShadow, this.shadow); g.uniform1f(U.uLines, this.lines); g.uniform3fv(U.uMono, c(this.mono || '#ffffff')); g.uniform1f(U.uUseMono, this.mono ? this.plain ?? 1 : 0); g.uniform3fv(U.uBed, c(this.bed || '#000000'));
+    const still = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1], go = (m, mode, o = [0, 0, 0], W = still) => { g.uniform1i(U.uMode, mode); g.uniformMatrix4fv(U.uW, false, W); g.uniform3fv(U.uO, o); g.bindVertexArray(m.vao); m.idx ? g.drawElements(g.TRIANGLES, m.n, g.UNSIGNED_INT, 0) : g.drawArrays(g.TRIANGLES, 0, m.n); };
+    if (this.bed) go(this.floor, 1); if (this.mesh) go(this.mesh, 0); for (const p of this.parts || []) { const a = p.at; go(p.m, 0, a.o, [...a.u, 0, ...a.v, 0, ...a.w, 0, 0, 0, 0, 1]); }
     if (this.head) { g.uniform1f(U.uUseMono, 0); g.uniform1f(U.uLines, 0); g.uniform1f(U.uSel, -1); go(this.nozzle, 2, this.head); }
     g.bindVertexArray(null);
   }
